@@ -105,7 +105,7 @@
                 <th>Beamline</th>
                 <th>Status</th>
                 <th>Technique</th>
-                <th>PI</th>
+                <th>Spokesperson</th>
                 <th>Role</th>
                 <th>Career stage</th>
                 <th>Start</th>
@@ -150,7 +150,7 @@
                 <td class="small">{{ e.pi_name or '—' }}</td>
                 <td>
                   {% if e.role == 'pi' %}
-                    <span class="badge bg-primary">PI</span>
+                    <span class="badge bg-primary">Spokesperson</span>
                   {% else %}
                     <span class="badge bg-light text-dark border">{{ e.role or 'user' }}</span>
                   {% endif %}

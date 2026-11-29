@@ -118,7 +118,7 @@ One row per user per ESAF. Accepted columns (case-insensitive):
 | `Gender` | Gender |
 | `Employment Level` | Career stage |
 | `User Type` | ON-SITE / OFF-SITE per ESAF |
-| `Spokesperson` | Y → PI role for this ESAF |
+| `Spokesperson` | Y → Spokesperson role for this ESAF |
 
 ESAFs not yet in the DB are inserted as stubs (`ESAF {id} (imported)`).
 Existing ESAFs and users are updated field-by-field; user-edited notes and
