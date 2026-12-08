@@ -882,6 +882,33 @@ def set_official_if(key: str, name: str, value: float | None, year: str = "") ->
     db.save_record(JOURNALS, old["id"] if old else new_id(), rec)
 
 
+def rename_journal(key: str, new_name: str) -> str:
+    """Give every publication of the journal *key* the venue *new_name* and move its impact-factor record along.
+    Returns the journal's new key.  An official value entered by hand is kept (unless the new name is a journal that
+    already has one); OpenAlex's value is looked up again for the new name."""
+    new_name = re.sub(r"\s+", " ", unescape_html(new_name or "")).strip()
+    new_key = journal_key(new_name)
+    if not new_key:
+        raise ValueError("The journal name cannot be empty")
+    for p in db.list_records(PUBS):
+        if journal_key(p.get("venue")) == key and p.get("venue") != new_name:
+            db.save_record(PUBS, p["id"], {**p, "venue": new_name})
+    have = impact_factors()
+    old, target = have.get(key), have.get(new_key)
+    if new_key == key:                                             # only spelling / case changed
+        if old:
+            db.save_record(JOURNALS, old["id"], {**old, "name": new_name})
+        return new_key
+    if old and old.get("official") is not None and (target is None or target.get("official") is None):
+        rec = dict(target) if target else {"key": new_key, "impact_factor": None, "source": "openalex", "fetched": ""}
+        rec.update(name=new_name, official=old["official"], official_year=old.get("official_year", ""))
+        db.save_record(JOURNALS, target["id"] if target else new_id(), rec)
+    if old:
+        db.delete_record(JOURNALS, old["id"])
+    ensure_impact_factor(new_name)
+    return new_key
+
+
 def ensure_impact_factor(venue: str) -> None:
     """Look the journal up once, when a publication from it is added (best effort)."""
     key = journal_key(venue)

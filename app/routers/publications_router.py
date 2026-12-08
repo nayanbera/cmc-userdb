@@ -109,6 +109,18 @@ def journal_save(request: Request, key: str, official: str = Form(""), year: str
     return templates.TemplateResponse("partials/journal_row.html", {"request": request, "j": row})
 
 
+@router.post("/journals/{key}/rename", response_class=HTMLResponse)
+def journal_rename(request: Request, key: str, name: str = Form("")):
+    if not any(r["key"] == key for r in _journal_rows()):
+        raise HTTPException(404, "Journal not in the publication list")
+    try:
+        new_key = pubs.rename_journal(key, name)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    row = next(r for r in _journal_rows() if r["key"] == new_key)
+    return templates.TemplateResponse("partials/journal_row.html", {"request": request, "j": row})
+
+
 @router.get("/publications", response_class=HTMLResponse)
 def publications_page(request: Request, py: str = ""):
     awards = pubs.facility_awards()
