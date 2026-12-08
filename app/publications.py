@@ -867,6 +867,8 @@ def effective_if(rec: dict | None) -> tuple[float | None, str]:
     if official is not None:
         yr = f" ({rec['official_year']})" if rec.get("official_year") else ""
         return official, f"Official impact factor{yr}, entered by hand"
+    if rec.get("ooir") is not None:
+        return rec["ooir"], f"OOIR estimate of the impact factor ({rec.get('ooir_note') or 'ooir.org'}), imported {rec.get('ooir_date', '')}"
     if rec.get("impact_factor") is not None:
         return rec["impact_factor"], f"OpenAlex 2-year mean citedness of {rec.get('matched') or rec.get('name', '')}, {rec.get('fetched', '')}"
     return None, ""
@@ -933,6 +935,49 @@ def rename_journal(key: str, new_name: str) -> str:
         db.delete_record(JOURNALS, old["id"])
     ensure_impact_factor(new_name)
     return new_key
+
+
+_OOIR_ROW = re.compile(r'<tr class="hover">\s*<td[^>]*>[^<]*</td>\s*<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>', re.S)
+
+
+def parse_ooir(markup: str) -> tuple[list[tuple[str, float]], str]:
+    """(journal name, value) rows of a saved ooir.org ranking page (metric=jif), and the page's publication window."""
+    rows = []
+    for name, val in _OOIR_ROW.findall(markup):
+        m = re.search(r"\d+(?:\.\d+)?", re.sub(r"(?s)<[^>]+>", " ", val).replace(",", ""))
+        name = re.sub(r"\s+", " ", unescape_html(re.sub(r"(?s)<[^>]+>", " ", name))).strip()
+        if m and name:
+            rows.append((name, float(m.group())))
+    w = re.search(r"Using publications from roughly\s*([\d-]+)\s*to\s*([\d-]+)", markup)
+    return rows, (f"publications {w.group(1)} to {w.group(2)}" if w else "")
+
+
+def import_ooir(markup: str) -> dict:
+    """Store the OOIR value of every journal in the publication list that appears in the saved ranking page.
+    Official values and OpenAlex's values are left as they are; this only sets the 'ooir' field."""
+    rows, note = parse_ooir(markup)
+    table: dict[str, float] = {}
+    for name, v in rows:
+        table.setdefault(journal_key(name), v)
+    aliases, have = journal_aliases(), impact_factors()
+    out = {"rows": len(rows), "journals": 0, "matched": 0, "missing": [], "note": note}
+    seen: set[str] = set()
+    for p in db.list_records(PUBS):
+        venue = canonical_venue(unescape_html(p.get("venue") or "").strip(), aliases)
+        key = journal_key(venue)
+        if not key or key in seen or (p.get("type") or "").lower() == "thesis":
+            continue
+        seen.add(key)
+        out["journals"] += 1
+        if key not in table:
+            out["missing"].append(venue)
+            continue
+        old = have.get(key)
+        rec = dict(old) if old else {"key": key, "name": venue, "impact_factor": None, "source": "openalex", "fetched": ""}
+        rec.update(ooir=table[key], ooir_note=note, ooir_date=date.today().isoformat())
+        db.save_record(JOURNALS, old["id"] if old else new_id(), rec)
+        out["matched"] += 1
+    return out
 
 
 def ensure_impact_factor(venue: str) -> None:

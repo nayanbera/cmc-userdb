@@ -5,6 +5,7 @@
     {% if j.matched and j.matched != j.name %} <span class="text-muted small">(OpenAlex: {{ j.matched }})</span>{% endif %}
     {% if j.aliases %}<div class="text-muted small" title="Imports under these names are filed under this journal">also known as: {{ j.aliases | join('; ') }}</div>{% endif %}</td>
   <td class="text-end">{{ j.papers }}</td>
+  <td class="text-end text-muted" title="{{ j.ooir_note }}">{{ '%.2f' % j.ooir if j.ooir is not none else '—' }}</td>
   <td class="text-end text-muted" title="{% if j.fetched %}fetched {{ j.fetched }}{% endif %}">{{ '%.2f' % j.openalex if j.openalex is not none else '—' }}</td>
   <td style="width:150px">
     <input type="number" step="0.001" min="0" name="official" value="{{ j.official if j.official is not none else '' }}"
@@ -18,6 +19,7 @@
   </td>
   <td class="small text-nowrap">
     {% if j.official is not none %}<span class="badge bg-primary">official</span>
+    {% elif j.ooir is not none %}<span class="badge bg-info text-dark">OOIR</span>
     {% elif j.openalex is not none %}<span class="badge bg-secondary">OpenAlex</span>
     {% else %}<span class="text-muted">none</span>{% endif %}
   </td>

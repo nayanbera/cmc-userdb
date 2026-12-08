@@ -85,6 +85,7 @@ def _journal_rows() -> list[dict]:
         if official is None and m.get("source") == "manual":
             official = m.get("impact_factor")
         r.update(openalex=None if m.get("source") == "manual" and m.get("official") is None else m.get("impact_factor"),
+                 ooir=m.get("ooir"), ooir_note=m.get("ooir_note", ""),
                  official=official, official_year=m.get("official_year", ""), matched=m.get("matched", ""), fetched=m.get("fetched", ""))
     return sorted(rows.values(), key=lambda r: (-r["papers"], r["name"].lower()))
 
@@ -92,6 +93,21 @@ def _journal_rows() -> list[dict]:
 @router.get("/journals", response_class=HTMLResponse)
 def journals_page(request: Request):
     return templates.TemplateResponse("journals.html", {"request": request, "journals": _journal_rows()})
+
+
+@router.post("/journals/import-ooir", response_class=HTMLResponse)
+async def journals_import_ooir(file: UploadFile = File(...)):
+    markup = (await file.read()).decode("utf-8", errors="ignore")
+    r = await run_in_threadpool(pubs.import_ooir, markup)
+    if not r["rows"]:
+        return HTMLResponse('<div class="alert alert-danger mb-2">No journal rows found. Save the ooir.org ranking page '
+                            '(all-journals.php?metric=jif) as an HTML file and upload that.</div>')
+    body = (f'{r["matched"]} of {r["journals"]} journal(s) in your list found in the OOIR file ({r["rows"]} journals, '
+            f'{html.escape(r["note"])}). Official values were left alone.')
+    if r["missing"]:
+        li = "".join(f"<li>{html.escape(m)}</li>" for m in r["missing"][:40])
+        body += f"<br>Not in the file:<ul class='mb-0 mt-1'>{li}</ul>"
+    return HTMLResponse(f'<div class="alert alert-success mb-2">{body}</div>')
 
 
 @router.post("/journals/{key}", response_class=HTMLResponse)

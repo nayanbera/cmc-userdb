@@ -9,7 +9,7 @@
 
 <p class="text-muted small">
   The <em>Impact factor</em> column of the Publications list shows the <strong>official</strong> value entered here when there is one,
-  and otherwise OpenAlex's 2-year mean citedness (a free equivalent that can differ from the Clarivate JIF).
+  then OOIR's estimate (imported from a saved ooir.org page), and otherwise OpenAlex's 2-year mean citedness (a free equivalent that can differ from the Clarivate JIF).
   Type the official value from your Journal Citation Reports access and the year it is for; it is saved when you leave the box.
   Empty the box to go back to OpenAlex's value. Theses are not listed.
 </p>
@@ -23,19 +23,26 @@
   <span id="journal-spin" class="htmx-indicator spinner-border spinner-border-sm"></span>
   <span class="text-muted small">{{ journals | length }} journal(s)</span>
 </div>
+<form class="d-flex align-items-center gap-2 mb-2" hx-post="/journals/import-ooir" hx-encoding="multipart/form-data"
+      hx-target="#journal-result" hx-on::after-request="setTimeout(function(){ location.reload(); }, 2500)">
+  <input type="file" name="file" accept=".html,.htm" class="form-control form-control-sm" style="max-width:380px" required>
+  <button class="btn btn-outline-secondary btn-sm" title="Fill in OOIR's estimate from a saved ooir.org ranking page (official values stay)">
+    <i class="bi bi-upload me-1"></i>Import from OOIR
+  </button>
+</form>
 <div id="journal-result"></div>
 
 <div class="card">
   <div class="table-responsive">
     <table class="table table-sm align-middle mb-0">
       <thead class="table-light">
-        <tr><th>Journal</th><th class="text-end" title="Publications in the list">Papers</th><th class="text-end">OpenAlex</th>
+        <tr><th>Journal</th><th class="text-end" title="Publications in the list">Papers</th><th class="text-end" title="OOIR's estimate (ca.), from an uploaded ooir.org page">OOIR</th><th class="text-end">OpenAlex</th>
             <th>Official impact factor</th><th>Year</th><th>Shown</th></tr>
       </thead>
       <tbody>
       {% for j in journals %}{% include "partials/journal_row.html" %}
       {% else %}
-        <tr><td colspan="6" class="text-muted text-center py-4">No journals yet — add publications first.</td></tr>
+        <tr><td colspan="7" class="text-muted text-center py-4">No journals yet — add publications first.</td></tr>
       {% endfor %}
       </tbody>
     </table>
