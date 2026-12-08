@@ -46,6 +46,9 @@ def _run_items(items: list[tuple[str, callable]], source: str, fulltext: bool = 
 # Publications page
 # ---------------------------------------------------------------------------
 
+_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
 def _row(p: dict, awards: list[dict]) -> dict:
     d = pubs.effective_date(p.get("pub_date") or p.get("year"))
     p = dict(p)
@@ -54,6 +57,8 @@ def _row(p: dict, awards: list[dict]) -> dict:
     p["_fac_pub"] = ", ".join(pubs.active_awards(awards, d))
     p["venue"] = pubs.unescape_html(p.get("venue") or "")
     p["_jkey"] = pubs.journal_key(p.get("venue"))
+    m = re.match(r"(\d{4})-(\d{1,2})", str(p.get("pub_date") or ""))        # month only when the record has one
+    p["_my"] = (f"{_MONTHS[int(m[2]) - 1]} {m[1]}" if m and 1 <= int(m[2]) <= 12 else (p.get("year") or ""))
     return p
 
 

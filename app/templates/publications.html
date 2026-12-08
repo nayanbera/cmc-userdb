@@ -192,7 +192,7 @@
             <th title="ESAFs linked to this publication">ESAF ID</th>
             <th>Authors</th>
             <th>Title</th>
-            <th>Year</th>
+            <th title="Month and year of publication (year only when the record has no month)">Date</th>
             <th>DOI</th>
             <th>Type</th>
             <th>Publication Name</th>
@@ -210,7 +210,7 @@
             <td class="small">{% if p.esaf_ids %}{% for e in p.esaf_ids.replace(';', ',').split(',') if e.strip() %}<a href="/esafs/{{ e.strip() }}" class="text-decoration-none">{{ e.strip() }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}—{% endif %}</td>
             <td class="small text-truncate" style="max-width:220px" title="{{ p.authors }}">{{ p.authors or '—' }}</td>
             <td style="max-width:320px">{{ p.title or '—' }}</td>
-            <td>{{ p.year or '—' }}</td>
+            <td class="text-nowrap">{{ p._my or '—' }}</td>
             <td class="small">{% if p.doi %}<a href="https://doi.org/{{ p.doi }}" target="_blank" rel="noopener">{{ p.doi }}</a>{% else %}—{% endif %}</td>
             <td class="small">{{ p.type or '—' }}</td>
             <td class="small">{{ p.venue or '—' }}</td>
