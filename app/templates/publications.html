@@ -29,6 +29,12 @@
             title="Move facility award numbers that were filed under NSF or other awards (for example 'NSF/CHE-2335833' or a bare '2335833') into the facility-award column">
       <i class="bi bi-award-fill me-1"></i>Re-check awards
     </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm"
+            hx-post="/publications/fill-dates" hx-target="#pub-result" hx-indicator="#pub-spin"
+            hx-on::after-request="window.pubRefresh && window.pubRefresh()"
+            title="For publications whose date is only a year, look up the month in Crossref (dates that already have a month are not changed)">
+      <i class="bi bi-calendar-event me-1"></i>Fill in missing months
+    </button>
     <a href="/journals" class="btn btn-outline-secondary btn-sm" title="Enter the official impact factors by hand">
       <i class="bi bi-pencil-square me-1"></i>Journal impact factors
     </a>

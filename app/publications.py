@@ -166,12 +166,17 @@ def _strip_tags(s: str) -> str:
 
 
 def _date_parts(item: dict) -> str:
+    """The most complete publication date Crossref has (YYYY-MM-DD, YYYY-MM or YYYY); a journal that deposits only a
+    year in one field often has the month in another."""
+    best = ""
     for key in ("published", "published-online", "published-print", "issued"):
         parts = (item.get(key) or {}).get("date-parts") or [[]]
         p = parts[0]
         if p and p[0]:
-            return "-".join([f"{p[0]:04d}"] + [f"{x:02d}" for x in p[1:3]])
-    return ""
+            d = "-".join([f"{p[0]:04d}"] + [f"{x:02d}" for x in p[1:3] if x])
+            if len(d) > len(best) and (not best or d.startswith(best[:4])):
+                best = d
+    return best
 
 
 def fetch_crossref(doi: str) -> dict:
@@ -561,6 +566,37 @@ def suggest_teams(authors: str) -> str:
             if _same_person(gt[g["name"]], tok):
                 ids += [i for i in re.split(r"[,;\s]+", g["pi_id"]) if i and i not in ids]
     return ", ".join(ids)
+
+
+def fill_missing_months() -> dict:
+    """Give publications whose date is only a year the fuller date Crossref has for their DOI.  Only a year-only (or
+    missing) date is ever replaced, and only by a date in the same year."""
+    out = {"checked": 0, "filled": 0, "no_doi": 0, "none_found": 0, "failed": 0}
+    for p in db.list_records(PUBS):
+        cur = str(p.get("pub_date") or "").strip()
+        if len(cur) > 4 and cur[4:5] == "-":
+            continue                                               # already has a month
+        if not p.get("doi"):
+            out["no_doi"] += 1
+            continue
+        out["checked"] += 1
+        try:
+            new = fetch_crossref(p["doi"]).get("pub_date", "")
+        except LookupError:
+            out["none_found"] += 1
+            continue
+        except requests.RequestException:
+            out["failed"] += 1
+            continue
+        finally:
+            time.sleep(0.1)
+        year = cur[:4] or str(p.get("year") or "")[:4]
+        if len(new) > 4 and new.startswith(year):
+            db.save_record(PUBS, p["id"], {**p, "pub_date": new, "year": year or new[:4]})
+            out["filled"] += 1
+        else:
+            out["none_found"] += 1
+    return out
 
 
 def new_id() -> str:

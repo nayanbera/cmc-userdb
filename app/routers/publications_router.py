@@ -245,6 +245,21 @@ async def update_impact_factors():
     return HTMLResponse(f'<div class="alert alert-{cls} mb-2">{body}</div>')
 
 
+@router.post("/publications/fill-dates", response_class=HTMLResponse)
+async def fill_dates():
+    r = await run_in_threadpool(pubs.fill_missing_months)
+    body = f'{r["filled"]} publication(s) got a month from Crossref, of {r["checked"]} with a year-only date'
+    cls = "success"
+    if r["none_found"]:
+        body += f'; Crossref has no fuller date for {r["none_found"]}'
+    if r["no_doi"]:
+        body += f'; {r["no_doi"]} have no DOI (edit their date by hand)'
+    if r["failed"]:
+        cls = "warning"
+        body += f'; {r["failed"]} lookup(s) failed (Crossref not reachable), try again later'
+    return HTMLResponse(f'<div class="alert alert-{cls} mb-2">{body}.</div>')
+
+
 @router.post("/publications/recheck-awards", response_class=HTMLResponse)
 async def recheck_awards_all():
     r = await run_in_threadpool(pubs.recheck_awards)
