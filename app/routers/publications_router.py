@@ -52,6 +52,7 @@ def _row(p: dict, awards: list[dict]) -> dict:
     p["_date"] = d
     p["_py"] = report.project_year_of(d) if d else None
     p["_fac_pub"] = ", ".join(pubs.active_awards(awards, d))
+    p["venue"] = pubs.unescape_html(p.get("venue") or "")
     p["_jkey"] = pubs.journal_key(p.get("venue"))
     return p
 
@@ -74,7 +75,7 @@ def _journal_rows() -> list[dict]:
         key = pubs.journal_key(p.get("venue"))
         if not key or (p.get("type") or "").lower() == "thesis":
             continue
-        r = rows.setdefault(key, {"key": key, "name": p["venue"].strip(), "papers": 0})
+        r = rows.setdefault(key, {"key": key, "name": pubs.unescape_html(p["venue"]).strip(), "papers": 0})
         r["papers"] += 1
     for key, r in rows.items():
         m = metrics.get(key) or {}

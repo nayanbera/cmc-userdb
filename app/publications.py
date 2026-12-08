@@ -625,7 +625,7 @@ def build_publication(meta: dict, source: str, fac_numbers: list[str],
         "doi": meta.get("doi", ""), "title": meta.get("title", ""),
         "authors": meta.get("authors", ""), "year": meta.get("year", ""),
         "pub_date": meta.get("pub_date", ""), "url": meta.get("url", ""),
-        "type": meta.get("type", ""), "venue": meta.get("venue", ""),
+        "type": meta.get("type", ""), "venue": unescape_html(meta.get("venue", "")),
         "team_ids": ", ".join(team_ids), "esaf_ids": ", ".join(linked["esaf_ids"]),
         "facility_ack": ", ".join(facility), "nsf_awards": "; ".join(nsf),
         "other_awards": fund["other_awards"], "ack_text": ack_section(extra_text)[:1500],
@@ -829,7 +829,7 @@ JOURNALS = "journal_metrics"
 
 
 def journal_key(name: str) -> str:
-    t = re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", name or "").lower()).strip()
+    t = re.sub(r"[^a-z0-9]+", " ", unicodedata.normalize("NFKD", unescape_html(name or "")).lower()).strip()
     return t[4:] if t.startswith("the ") else t
 
 
