@@ -2,7 +2,8 @@
   <td><input type="text" name="name" value="{{ j.name }}" class="form-control form-control-sm" aria-label="Name of the journal {{ j.name }}"
            title="Rename: changes the journal on all its publications"
            hx-post="/journals/{{ j.key | urlencode }}/rename" hx-include="this" hx-trigger="change" hx-target="closest tr" hx-swap="outerHTML">
-    {% if j.matched and j.matched != j.name %} <span class="text-muted small">(OpenAlex: {{ j.matched }})</span>{% endif %}</td>
+    {% if j.matched and j.matched != j.name %} <span class="text-muted small">(OpenAlex: {{ j.matched }})</span>{% endif %}
+    {% if j.aliases %}<div class="text-muted small" title="Imports under these names are filed under this journal">also known as: {{ j.aliases | join('; ') }}</div>{% endif %}</td>
   <td class="text-end">{{ j.papers }}</td>
   <td class="text-end text-muted" title="{% if j.fetched %}fetched {{ j.fetched }}{% endif %}">{{ '%.2f' % j.openalex if j.openalex is not none else '—' }}</td>
   <td style="width:150px">

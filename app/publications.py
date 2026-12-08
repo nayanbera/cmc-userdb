@@ -625,7 +625,7 @@ def build_publication(meta: dict, source: str, fac_numbers: list[str],
         "doi": meta.get("doi", ""), "title": meta.get("title", ""),
         "authors": meta.get("authors", ""), "year": meta.get("year", ""),
         "pub_date": meta.get("pub_date", ""), "url": meta.get("url", ""),
-        "type": meta.get("type", ""), "venue": unescape_html(meta.get("venue", "")),
+        "type": meta.get("type", ""), "venue": canonical_venue(unescape_html(meta.get("venue", ""))),
         "team_ids": ", ".join(team_ids), "esaf_ids": ", ".join(linked["esaf_ids"]),
         "facility_ack": ", ".join(facility), "nsf_awards": "; ".join(nsf),
         "other_awards": fund["other_awards"], "ack_text": ack_section(extra_text)[:1500],
@@ -826,6 +826,7 @@ def search_literature(mode: str, query: str, sources: list[str], from_date: str 
 # ---------------------------------------------------------------------------
 
 JOURNALS = "journal_metrics"
+ALIASES = "journal_aliases"       # {"key": journal_key of an old spelling, "name": the journal name it now stands for, "alias": the old spelling}
 
 
 def journal_key(name: str) -> str:
@@ -882,6 +883,22 @@ def set_official_if(key: str, name: str, value: float | None, year: str = "") ->
     db.save_record(JOURNALS, old["id"] if old else new_id(), rec)
 
 
+def journal_aliases() -> dict[str, dict]:
+    return {r.get("key", ""): r for r in db.list_records(ALIASES) if r.get("key")}
+
+
+def canonical_venue(venue: str, aliases: dict[str, dict] | None = None) -> str:
+    """The journal name an imported venue stands for: renamed journals keep their new name when an old spelling comes back."""
+    a = (aliases if aliases is not None else journal_aliases()).get(journal_key(venue))
+    return a["name"] if a and a.get("name") else venue
+
+
+def _save_alias(old_key: str, alias: str, name: str) -> None:
+    have = journal_aliases()
+    old = have.get(old_key)
+    db.save_record(ALIASES, old["id"] if old else new_id(), {"key": old_key, "alias": alias, "name": name})
+
+
 def rename_journal(key: str, new_name: str) -> str:
     """Give every publication of the journal *key* the venue *new_name* and move its impact-factor record along.
     Returns the journal's new key.  An official value entered by hand is kept (unless the new name is a journal that
@@ -890,9 +907,18 @@ def rename_journal(key: str, new_name: str) -> str:
     new_key = journal_key(new_name)
     if not new_key:
         raise ValueError("The journal name cannot be empty")
+    spellings: dict[str, str] = {}
     for p in db.list_records(PUBS):
         if journal_key(p.get("venue")) == key and p.get("venue") != new_name:
+            spellings.setdefault(journal_key(p.get("venue")), unescape_html(p.get("venue") or ""))
             db.save_record(PUBS, p["id"], {**p, "venue": new_name})
+    if new_key != key:                                             # remember the old spelling, so an import of it lands here
+        for a in journal_aliases().values():
+            if a["key"] == new_key:                                # the new name is no longer an alias of anything
+                db.delete_record(ALIASES, a["id"])
+            elif journal_key(a.get("name")) == key:                # aliases that pointed at the old name follow the rename
+                db.save_record(ALIASES, a["id"], {**a, "name": new_name})
+        _save_alias(key, spellings.get(key, key), new_name)
     have = impact_factors()
     old, target = have.get(key), have.get(new_key)
     if new_key == key:                                             # only spelling / case changed

@@ -71,6 +71,7 @@ def _journal_rows() -> list[dict]:
     """Every journal in the publication list (theses excluded) with its OpenAlex and official impact factor."""
     metrics = pubs.impact_factors()
     rows: dict[str, dict] = {}
+    aliases = list(pubs.journal_aliases().values())
     for p in db.list_records(pubs.PUBS):
         key = pubs.journal_key(p.get("venue"))
         if not key or (p.get("type") or "").lower() == "thesis":
@@ -78,6 +79,7 @@ def _journal_rows() -> list[dict]:
         r = rows.setdefault(key, {"key": key, "name": pubs.unescape_html(p["venue"]).strip(), "papers": 0})
         r["papers"] += 1
     for key, r in rows.items():
+        r["aliases"] = sorted(a.get("alias") or a["key"] for a in aliases if pubs.journal_key(a.get("name")) == key)
         m = metrics.get(key) or {}
         official = m.get("official")
         if official is None and m.get("source") == "manual":
