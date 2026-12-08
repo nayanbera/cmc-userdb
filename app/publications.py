@@ -485,8 +485,30 @@ def _candidate_urls(doi: str) -> list[str]:
     return list(dict.fromkeys(urls))
 
 
+def _europepmc_text(doi: str) -> str:
+    """Full text of an open-access paper from Europe PMC's REST API (PubMed Central itself blocks scripted page requests)."""
+    base = "https://www.ebi.ac.uk/europepmc/webservices/rest"
+    try:
+        r = requests.get(f"{base}/search", headers=_UA, timeout=20,
+                         params={"query": f'DOI:"{doi}"', "format": "json", "resultType": "lite"})
+        hits = (r.json().get("resultList") or {}).get("result") or [] if r.ok else []
+        pmcid = next((h["pmcid"] for h in hits if h.get("pmcid") and h.get("inEPMC") == "Y"), "")
+        if not pmcid:
+            return ""
+        x = requests.get(f"{base}/{pmcid}/fullTextXML", headers=_UA, timeout=40)
+        if not x.ok:
+            return ""
+        text = re.sub(r"\s+", " ", unescape_html(re.sub(r"(?s)<[^>]+>", " ", x.text))).strip()
+        return text if len(text) > 4000 else ""
+    except (requests.RequestException, ValueError):
+        return ""
+
+
 def fetch_fulltext(doi: str) -> tuple[str, str]:
     """Best-effort full text for a DOI.  Returns (text, where-from); ("", reason) if none reachable."""
+    text = _europepmc_text(doi)
+    if text:
+        return text, "Europe PMC"
     reason = "no accessible full text"
     tried: set[str] = set()
     queue = _candidate_urls(doi)
