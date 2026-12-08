@@ -867,6 +867,8 @@ def effective_if(rec: dict | None) -> tuple[float | None, str]:
     if official is not None:
         yr = f" ({rec['official_year']})" if rec.get("official_year") else ""
         return official, f"Official impact factor{yr}, entered by hand"
+    if rec.get("jcr") is not None:
+        return rec["jcr"], f"JCR impact factor {rec.get('jcr_year', '')} (from the imported JCR list), imported {rec.get('jcr_date', '')}"
     if rec.get("ooir") is not None:
         return rec["ooir"], f"OOIR estimate of the impact factor ({rec.get('ooir_note') or 'ooir.org'}), imported {rec.get('ooir_date', '')}"
     if rec.get("impact_factor") is not None:
@@ -950,6 +952,83 @@ def parse_ooir(markup: str) -> tuple[list[tuple[str, float]], str]:
             rows.append((name, float(m.group())))
     w = re.search(r"Using publications from roughly\s*([\d-]+)\s*to\s*([\d-]+)", markup)
     return rows, (f"publications {w.group(1)} to {w.group(2)}" if w else "")
+
+
+def parse_jcr_pdf(source, max_pages: int | None = None) -> tuple[list[tuple[str, float]], str]:
+    """(journal name, JIF) rows of a 'JCR impact factor list' PDF (columns: rank, journal, publisher, ISSN, JIF, quartile),
+    and the list's year.  Columns are read by position because the publisher and ISSN columns run into each other."""
+    import pdfplumber
+    rows: list[tuple[str, float]] = []
+    year = ""
+    with pdfplumber.open(source) as pdf:
+        for n, page in enumerate(pdf.pages[:max_pages]):
+            if n == 0:
+                m = re.search(r"IMPACT FACTOR LIST\s*(\d{4})", page.extract_text() or "", re.I)
+                year = m.group(1) if m else ""
+            # rows in drawing order: the rank starts a row, then the journal, publisher, ISSN, JIF and quartile cells follow
+            table_rows: list[list] = []
+            for c in page.chars:
+                if not c["text"].strip():
+                    continue
+                if c["x0"] < 82:
+                    if not table_rows or table_rows[-1][-1]["x0"] >= 82 or abs(c["top"] - table_rows[-1][0]["top"]) >= 8:
+                        table_rows.append([])
+                    table_rows[-1].append(c)
+                elif table_rows and abs(c["top"] - table_rows[-1][0]["top"]) < 8:      # same line (not a page header)
+                    table_rows[-1].append(c)
+            for cs in table_rows:
+                rest = [c for c in cs if c["x0"] >= 82]
+                if not rest:
+                    continue
+                jif = "".join(c["text"] for c in rest if 405 <= c["x0"] < 460)
+                if not re.fullmatch(r"\d+(?:\.\d+)?", jif):
+                    continue                                       # N/A, or not a table row
+                # the journal cell ends where the publisher cell starts (x about 265); a long journal name runs past that
+                # point, which shows as the drawing position jumping back to the publisher's start
+                end = next((i for i, c in enumerate(rest) if c["x0"] >= 263.5), len(rest))
+                for i in range(1, len(rest)):
+                    if rest[i]["x0"] < rest[i - 1]["x0"] - 5:
+                        if 263 <= rest[i]["x0"] <= 268:
+                            end = i
+                        break
+                name, last = "", None
+                for c in rest[:end]:
+                    if last is not None and c["x0"] - last > 1.5:
+                        name += " "
+                    name += c["text"]
+                    last = c["x1"]
+                name = re.sub(r"\s+", " ", name).strip()
+                if name:
+                    rows.append((name, float(jif)))
+    return rows, year
+
+
+def import_jcr(source) -> dict:
+    """Store the JIF of every journal in the publication list that appears in a JCR list PDF (field 'jcr'); official
+    values entered by hand, OOIR and OpenAlex are left as they are."""
+    rows, year = parse_jcr_pdf(source)
+    table: dict[str, float] = {}
+    for name, v in rows:
+        table.setdefault(journal_key(name), v)
+    aliases, have = journal_aliases(), impact_factors()
+    out = {"rows": len(rows), "journals": 0, "matched": 0, "missing": [], "year": year}
+    seen: set[str] = set()
+    for p in db.list_records(PUBS):
+        venue = canonical_venue(unescape_html(p.get("venue") or "").strip(), aliases)
+        key = journal_key(venue)
+        if not key or key in seen or (p.get("type") or "").lower() == "thesis":
+            continue
+        seen.add(key)
+        out["journals"] += 1
+        if key not in table:
+            out["missing"].append(venue)
+            continue
+        old = have.get(key)
+        rec = dict(old) if old else {"key": key, "name": venue, "impact_factor": None, "source": "openalex", "fetched": ""}
+        rec.update(jcr=table[key], jcr_year=year, jcr_date=date.today().isoformat())
+        db.save_record(JOURNALS, old["id"] if old else new_id(), rec)
+        out["matched"] += 1
+    return out
 
 
 def import_ooir(markup: str) -> dict:

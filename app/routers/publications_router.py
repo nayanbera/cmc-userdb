@@ -85,7 +85,7 @@ def _journal_rows() -> list[dict]:
         if official is None and m.get("source") == "manual":
             official = m.get("impact_factor")
         r.update(openalex=None if m.get("source") == "manual" and m.get("official") is None else m.get("impact_factor"),
-                 ooir=m.get("ooir"), ooir_note=m.get("ooir_note", ""),
+                 jcr=m.get("jcr"), jcr_year=m.get("jcr_year", ""), ooir=m.get("ooir"), ooir_note=m.get("ooir_note", ""),
                  official=official, official_year=m.get("official_year", ""), matched=m.get("matched", ""), fetched=m.get("fetched", ""))
     return sorted(rows.values(), key=lambda r: (-r["papers"], r["name"].lower()))
 
@@ -107,6 +107,24 @@ async def journals_import_ooir(file: UploadFile = File(...)):
     if r["missing"]:
         li = "".join(f"<li>{html.escape(m)}</li>" for m in r["missing"][:40])
         body += f"<br>Not in the file:<ul class='mb-0 mt-1'>{li}</ul>"
+    return HTMLResponse(f'<div class="alert alert-success mb-2">{body}</div>')
+
+
+@router.post("/journals/import-jcr", response_class=HTMLResponse)
+async def journals_import_jcr(file: UploadFile = File(...)):
+    import io
+    try:
+        r = await run_in_threadpool(pubs.import_jcr, io.BytesIO(await file.read()))
+    except Exception:
+        return HTMLResponse('<div class="alert alert-danger mb-2">That file could not be read as a PDF.</div>')
+    if not r["rows"]:
+        return HTMLResponse('<div class="alert alert-danger mb-2">No journal rows found. Upload the JCR impact factor list '
+                            '(PDF with the columns Rank, Journal Name, Publisher, ISSN, JIF, Quartile).</div>')
+    body = (f'{r["matched"]} of {r["journals"]} journal(s) in your list found in the JCR list ({r["rows"]} journals'
+            f'{", " + html.escape(r["year"]) if r["year"] else ""}). Official values were left alone.')
+    if r["missing"]:
+        li = "".join(f"<li>{html.escape(m)}</li>" for m in r["missing"][:40])
+        body += f"<br>Not in the list:<ul class='mb-0 mt-1'>{li}</ul>"
     return HTMLResponse(f'<div class="alert alert-success mb-2">{body}</div>')
 
 
