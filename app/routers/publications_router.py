@@ -166,6 +166,9 @@ def journal_rename(request: Request, key: str, name: str = Form("")):
 def publications_page(request: Request, py: str = ""):
     awards = pubs.facility_awards()
     rows = [_row(p, awards) for p in db.list_records(pubs.PUBS)]
+    groups = [g for g in db.list_pi_groups() if g.get("pi_id") and g.get("pi_name")]
+    for r in rows:
+        r["_tsug"] = len(pubs.team_suggestions(r, groups))
     rows.sort(key=lambda p: (p["_date"] is None, p["_date"] and -p["_date"].toordinal() or 0, p.get("title", "")))
     py_sel = int(py) if py.isdigit() else None
     if py_sel:
@@ -397,9 +400,30 @@ def publication_edit(request: Request, pid: str, saved: str = "", why: str = "")
             collected += [a for a in pubs.active_awards(awards, pubs._iso(esaf.get("start_date")))
                           if a not in collected]
     return templates.TemplateResponse("publication_edit.html", {
-        "request": request, "p": row, "fac_collected": ", ".join(collected),
+        "request": request, "p": row, "tsug": pubs.team_suggestions(p), "fac_collected": ", ".join(collected),
         "saved": saved == "1", "read": saved == "read",
         "unreachable": saved == "unreachable", "why": why, "msg": ""})
+
+
+def _team_block(request: Request, pid: str):
+    p = db.get_record(pubs.PUBS, pid)
+    if not p:
+        raise HTTPException(404)
+    return templates.TemplateResponse("partials/team_block.html", {"request": request, "p": p, "tsug": pubs.team_suggestions(p)})
+
+
+@router.post("/publications/{pid}/team/{action}", response_class=HTMLResponse)
+def publication_team(request: Request, pid: str, action: str, id: str = Form("")):
+    """Accept (add to Team ID) or dismiss (never suggest again) a Team ID suggested from the authors."""
+    p = db.get_record(pubs.PUBS, pid)
+    if not p or action not in ("accept", "dismiss"):
+        raise HTTPException(404)
+    tid = id.strip().upper()
+    if tid and any(s["id"] == tid for s in pubs.team_suggestions(p)):
+        field = "team_ids" if action == "accept" else "team_dismissed"
+        p = {**p, field: ", ".join(pubs._split_ids(p.get(field, "")) + [tid])}
+        db.save_record(pubs.PUBS, pid, p)
+    return _team_block(request, pid)
 
 
 @router.post("/publications/{pid}")

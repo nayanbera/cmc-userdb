@@ -568,6 +568,24 @@ def suggest_teams(authors: str) -> str:
     return ", ".join(ids)
 
 
+def team_suggestions(p: dict, groups: list[dict] | None = None) -> list[dict]:
+    """Team IDs suggested for a publication: every PI ID of a PI Group whose PI is among the authors, except the IDs
+    already accepted (team_ids) or dismissed (team_dismissed).  Each is {id, pi_name, group, author}."""
+    if groups is None:
+        groups = [g for g in db.list_pi_groups() if g.get("pi_id") and g.get("pi_name")]
+    have = {i.upper() for i in _split_ids(p.get("team_ids", ""))} | {i.upper() for i in _split_ids(p.get("team_dismissed", ""))}
+    out: list[dict] = []
+    for a in (p.get("authors") or "").split(";"):
+        tok = _tokens(a)
+        for g in groups:
+            if _same_person(_tokens(g["pi_name"]), tok):
+                for i in _split_ids(g["pi_id"]):
+                    i = i.upper()
+                    if i not in have and all(o["id"] != i for o in out):
+                        out.append({"id": i, "pi_name": g["pi_name"], "group": g["name"], "author": a.strip()})
+    return out
+
+
 def fill_missing_months() -> dict:
     """Give publications whose date is only a year the fuller date Crossref has for their DOI.  Only a year-only (or
     missing) date is ever replaced, and only by a date in the same year."""
@@ -678,13 +696,12 @@ def build_publication(meta: dict, source: str, fac_numbers: list[str],
     scan = " ".join(filter(None, [text, meta.get("link_text", ""),
                                   " ".join(a for f in meta.get("funders", []) for a in f.get("awards", []))]))
     linked = link_esafs(scan)
-    team_ids = list(dict.fromkeys(linked["team_ids"] + _split_ids(suggest_teams(meta.get("authors", "")).replace(",", " "))))
     return {
         "doi": meta.get("doi", ""), "title": meta.get("title", ""),
         "authors": meta.get("authors", ""), "year": meta.get("year", ""),
         "pub_date": meta.get("pub_date", ""), "url": meta.get("url", ""),
         "type": meta.get("type", ""), "venue": canonical_venue(unescape_html(meta.get("venue", ""))),
-        "team_ids": ", ".join(team_ids), "esaf_ids": ", ".join(linked["esaf_ids"]),
+        "team_ids": "", "esaf_ids": ", ".join(linked["esaf_ids"]),
         "facility_ack": ", ".join(facility), "nsf_awards": "; ".join(nsf),
         "other_awards": fund["other_awards"], "ack_text": ack_section(extra_text)[:1500],
         "notes": "", "source": source,
@@ -1246,7 +1263,6 @@ def ingest(meta: dict, source: str, enrich: bool = True, extra_text: str = "",
         merged["nsf_awards"] = _union(existing.get("nsf_awards"), rec["nsf_awards"], ";")
         merged["ack_text"] = existing.get("ack_text") or rec["ack_text"]
         merged["esaf_ids"] = _union(existing.get("esaf_ids"), rec["esaf_ids"], ",")
-        merged["team_ids"] = _union(existing.get("team_ids"), rec["team_ids"], ",")
         if merged != existing:
             db.save_record(PUBS, existing["id"], merged)
             return "updated", merged
@@ -1287,15 +1303,14 @@ def read_acknowledgments_all() -> dict:
 
 def relink_all() -> int:
     """Re-scan the stored acknowledgment/notes of every publication for ESAF
-    references and add any ESAF / Team IDs found.  Returns how many changed."""
+    references and add any ESAF IDs found (Team IDs come only from the PI Groups, as suggestions).  Returns how many changed."""
     changed = 0
     for p in db.list_records(PUBS):
         text = " ".join(filter(None, [p.get("ack_text"), p.get("notes"), p.get("nsf_awards"),
                                       p.get("other_awards"), p.get("facility_ack")]))
         linked = link_esafs(text)
         esaf = _union(p.get("esaf_ids"), ", ".join(linked["esaf_ids"]), ",")
-        team = _union(p.get("team_ids"), ", ".join(linked["team_ids"]), ",")
-        if esaf != (p.get("esaf_ids") or "") or team != (p.get("team_ids") or ""):
-            db.save_record(PUBS, p["id"], {**p, "esaf_ids": esaf, "team_ids": team})
+        if esaf != (p.get("esaf_ids") or ""):
+            db.save_record(PUBS, p["id"], {**p, "esaf_ids": esaf})
             changed += 1
     return changed

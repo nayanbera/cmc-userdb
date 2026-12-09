@@ -212,7 +212,7 @@
         <tbody>
         {% for p in pubs %}
           <tr>
-            <td class="small text-nowrap">{{ p.team_ids or '—' }}</td>
+            <td class="small text-nowrap">{{ p.team_ids or '—' }}{% if p._tsug %} <a href="/publications/{{ p.id }}/edit" class="badge bg-warning text-dark text-decoration-none" title="Team ID suggested from the authors; open to accept">{{ p._tsug }} suggested</a>{% endif %}</td>
             <td class="small">{% if p.esaf_ids %}{% for e in p.esaf_ids.replace(';', ',').split(',') if e.strip() %}<a href="/esafs/{{ e.strip() }}" class="text-decoration-none">{{ e.strip() }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}—{% endif %}</td>
             <td class="small text-truncate" style="max-width:220px" title="{{ p.authors }}">{{ p.authors or '—' }}</td>
             <td style="max-width:320px">{{ p.title or '—' }}</td>

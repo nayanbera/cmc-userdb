@@ -1,0 +1,21 @@
+<div id="team-block">
+  <label class="form-label fw-semibold mb-1">Team ID(s)</label>
+  <input type="text" name="team_ids" value="{{ p.team_ids }}" class="form-control" placeholder="AC-11, LI-05">
+  {% if tsug %}
+  <div class="border rounded p-2 mt-2 bg-light small">
+    <div class="fw-semibold mb-1">Suggested from the authors (PI Groups) — accept to add:</div>
+    {% for s in tsug %}
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <span class="badge bg-secondary">{{ s.id }}</span>
+      <span class="flex-grow-1">{{ s.pi_name }} <span class="text-muted">({{ s.group }}) — author "{{ s.author }}"</span></span>
+      <button type="button" class="btn btn-success btn-sm py-0" hx-post="/publications/{{ p.id }}/team/accept" hx-vals='{"id": "{{ s.id }}"}'
+              hx-target="#team-block" hx-swap="outerHTML"><i class="bi bi-check-lg"></i> Accept</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm py-0" hx-post="/publications/{{ p.id }}/team/dismiss" hx-vals='{"id": "{{ s.id }}"}'
+              hx-target="#team-block" hx-swap="outerHTML" title="Do not suggest this Team ID for this paper again"><i class="bi bi-x-lg"></i> Dismiss</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="form-text">Only PI Groups supply Team IDs: a PI among the authors is suggested here for you to accept.</div>
+  {% endif %}
+</div>

@@ -57,9 +57,7 @@
     <div class="card-body">
       <div class="row g-2">
         <div class="col-md-6">
-          <label class="form-label fw-semibold mb-1">Team ID(s)</label>
-          <input type="text" name="team_ids" value="{{ p.team_ids }}" class="form-control" placeholder="AC-11, LI-05">
-          <div class="form-text">Suggested from the authors when the paper was added.</div>
+          {% include "partials/team_block.html" %}
         </div>
         <div class="col-md-6">
           <label class="form-label fw-semibold mb-1">ESAF ID(s) of the experiments</label>
